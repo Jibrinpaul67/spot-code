@@ -1,0 +1,261 @@
+from pathlib import Path
+
+html = r'''<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diff Spotter — Code Difference Finder</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --panel: #121a2b;
+      --panel-2: #0e1626;
+      --border: #26334a;
+      --text: #e8eef8;
+      --muted: #8e9bb1;
+      --green: #8cf0a4;
+      --green-bg: rgba(65, 210, 112, .15);
+      --red: #ff9a9a;
+      --red-bg: rgba(255, 91, 91, .12);
+      --blue: #9dc5ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at top, #17233b 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    .shell { max-width: 1600px; margin: 0 auto; padding: 34px 28px 48px; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 26px; }
+    .eyebrow { color: var(--green); font: 700 11px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 9px 0 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.045em; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 14px; }
+    .header-note { color: var(--muted); font: 12px ui-monospace, monospace; text-align: right; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 15px; }
+    button {
+      border: 1px solid var(--border); background: #1a2940; color: var(--text);
+      padding: 10px 15px; border-radius: 9px; cursor: pointer; font-weight: 650; font-size: 13px;
+      transition: .15s ease;
+    }
+    button:hover { border-color: #5b789e; transform: translateY(-1px); }
+    button.primary { background: var(--green); border-color: var(--green); color: #082012; }
+    button.primary:hover { background: #a6f7b7; }
+    button.ghost { background: transparent; color: var(--muted); }
+    .status { margin-left: auto; color: var(--muted); font: 12px ui-monospace, monospace; }
+    .workspace { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; align-items: stretch; }
+    .pane { min-width: 0; border: 1px solid var(--border); background: rgba(18, 26, 43, .94); border-radius: 14px; overflow: hidden; box-shadow: 0 16px 45px rgba(0,0,0,.16); }
+    .pane-head { height: 55px; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.018); }
+    .pane-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 750; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+    .dot.green { background: var(--green); }
+    .dot.diff { background: #c4a5ff; }
+    .pane-meta { color: var(--muted); font: 11px ui-monospace, monospace; }
+    textarea, .diff-content {
+      display: block; width: 100%; height: 490px; min-height: 350px; resize: vertical;
+      border: 0; outline: 0; padding: 17px 16px; background: var(--panel-2); color: #d9e5f5;
+      font: 12.5px/1.7 "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      tab-size: 2; white-space: pre; overflow: auto;
+    }
+    textarea::placeholder { color: #58677e; }
+    .diff-content { padding: 12px 0; white-space: normal; }
+    .empty { color: #718098; padding: 8px 16px; font: 12px/1.7 ui-monospace, monospace; }
+    .diff-row { display: grid; grid-template-columns: 42px 1fr; min-height: 22px; font: 12px/1.7 "Cascadia Code", Consolas, monospace; }
+    .diff-row .ln { padding: 1px 9px 1px 0; text-align: right; color: #68768d; user-select: none; border-right: 1px solid rgba(255,255,255,.06); }
+    .diff-row .code { padding: 1px 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .diff-row.changed { background: var(--green-bg); box-shadow: inset 3px 0 var(--green); }
+    .diff-row.changed .code { color: #baf8c7; }
+    .diff-row.removed { background: var(--red-bg); box-shadow: inset 3px 0 #ff8585; }
+    .diff-row.removed .code { color: #ffb1b1; }
+    .diff-row.same { opacity: .55; }
+    .legend { display: flex; gap: 15px; align-items: center; padding: 11px 15px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 8px; height: 8px; border-radius: 2px; background: var(--green); }
+    .swatch.red { background: #ff8585; }
+    .summary { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 15px; }
+    .metric { border: 1px solid var(--border); background: rgba(18,26,43,.7); border-radius: 9px; padding: 10px 13px; color: var(--muted); font: 11px ui-monospace, monospace; }
+    .metric strong { color: var(--text); font-size: 14px; margin-right: 5px; }
+    .tip { margin-top: 20px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    kbd { border: 1px solid var(--border); background: #18243a; padding: 2px 5px; border-radius: 4px; color: #cbd8eb; }
+    @media (max-width: 1050px) { .workspace { grid-template-columns: 1fr 1fr; } .pane.diff-pane { grid-column: 1 / -1; } .pane.diff-pane .diff-content { height: 350px; } }
+    @media (max-width: 680px) { .shell { padding: 24px 14px 36px; } header { display: block; } .header-note { text-align: left; margin-top: 15px; } .workspace { grid-template-columns: 1fr; } .pane.diff-pane { grid-column: auto; } textarea { height: 330px; } .status { width: 100%; margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <div class="eyebrow">Developer utility / 001</div>
+        <h1>Diff <span style="color:var(--green)">Spotter.</span></h1>
+        <p class="subtitle">Paste two versions of your code. The third panel shows exactly what changed.</p>
+      </div>
+      <div class="header-note">LOCAL ONLY · YOUR CODE STAYS IN THIS BROWSER</div>
+    </header>
+
+    <div class="toolbar">
+      <button class="primary" id="compareBtn">Compare code <span aria-hidden="true">↗</span></button>
+      <button id="sampleBtn">Load sample</button>
+      <button class="ghost" id="clearBtn">Clear all</button>
+      <div class="status" id="status" aria-live="polite">Ready to compare</div>
+    </div>
+
+    <section class="workspace" aria-label="Code comparison workspace">
+      <article class="pane">
+        <div class="pane-head">
+          <div class="pane-title"><span class="dot"></span> Version A</div>
+          <div class="pane-meta" id="countA">0 lines</div>
+        </div>
+        <textarea id="codeA" spellcheck="false" aria-label="Version A code" placeholder="// Paste the first version of your code here..."></textarea>
+      </article>
+
+      <article class="pane">
+        <div class="pane-head">
+          <div class="pane-title"><span class="dot green"></span> Version B</div>
+          <div class="pane-meta" id="countB">0 lines</div>
+        </div>
+        <textarea id="codeB" spellcheck="false" aria-label="Version B code" placeholder="// Paste the second version of your code here..."></textarea>
+      </article>
+
+      <article class="pane diff-pane">
+        <div class="pane-head">
+          <div class="pane-title"><span class="dot diff"></span> Differences</div>
+          <div class="pane-meta" id="diffCount">Awaiting comparison</div>
+        </div>
+        <div class="diff-content" id="diffOutput" aria-live="polite">
+          <div class="empty">Your differences will appear here.<br><br>Green = added or changed in Version B<br>Red = removed from Version A</div>
+        </div>
+        <div class="legend">
+          <span><i class="swatch"></i> Added / changed</span>
+          <span><i class="swatch red"></i> Removed</span>
+        </div>
+      </article>
+    </section>
+
+    <div class="summary" id="summary" aria-live="polite">
+      <div class="metric"><strong>0</strong> additions</div>
+      <div class="metric"><strong>0</strong> removals</div>
+      <div class="metric"><strong>0</strong> unchanged lines</div>
+    </div>
+    <p class="tip">Tip: The comparison is line-based, so even a one-character change marks that line as different. Use <kbd>Tab</kbd> in either editor for indentation.</p>
+  </main>
+
+  <script>
+    const a = document.getElementById('codeA');
+    const b = document.getElementById('codeB');
+    const output = document.getElementById('diffOutput');
+    const status = document.getElementById('status');
+
+    const escapeHtml = (value) => value.replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+
+    function updateCounts() {
+      document.getElementById('countA').textContent = `${a.value ? a.value.split('\n').length : 0} lines`;
+      document.getElementById('countB').textContent = `${b.value ? b.value.split('\n').length : 0} lines`;
+    }
+
+    // Longest Common Subsequence gives a simple, dependency-free line diff.
+    function makeDiff(left, right) {
+      const A = left.split('\n');
+      const B = right.split('\n');
+      const n = A.length, m = B.length;
+      const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i][j] = A[i] === B[j]
+            ? dp[i + 1][j + 1] + 1
+            : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+
+      const ops = [];
+      let i = 0, j = 0;
+      while (i < n && j < m) {
+        if (A[i] === B[j]) {
+          ops.push({ type: 'same', text: A[i], line: j + 1 }); i++; j++;
+        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+          ops.push({ type: 'removed', text: A[i], line: i + 1 }); i++;
+        } else {
+          ops.push({ type: 'added', text: B[j], line: j + 1 }); j++;
+        }
+      }
+      while (i < n) { ops.push({ type: 'removed', text: A[i], line: i + 1 }); i++; }
+      while (j < m) { ops.push({ type: 'added', text: B[j], line: j + 1 }); j++; }
+      return ops;
+    }
+
+    function compare() {
+      const ops = makeDiff(a.value, b.value);
+      const additions = ops.filter(x => x.type === 'added').length;
+      const removals = ops.filter(x => x.type === 'removed').length;
+      const unchanged = ops.filter(x => x.type === 'same').length;
+
+      if (additions + removals === 0) {
+        output.innerHTML = '<div class="empty">No differences found. These two code versions match exactly. Nice.</div>';
+      } else {
+        output.innerHTML = ops.map((op, index) => {
+          const cls = op.type === 'added' ? 'changed' : op.type === 'removed' ? 'removed' : 'same';
+          const prefix = op.type === 'added' ? '+' : op.type === 'removed' ? '−' : ' ';
+          return `<div class="diff-row ${cls}"><span class="ln">${prefix}${op.line}</span><span class="code">${escapeHtml(op.text) || '&nbsp;'}</span></div>`;
+        }).join('');
+      }
+
+      document.getElementById('diffCount').textContent = `${additions + removals} changed lines`;
+      document.getElementById('summary').innerHTML = `
+        <div class="metric"><strong>${additions}</strong> additions</div>
+        <div class="metric"><strong>${removals}</strong> removals</div>
+        <div class="metric"><strong>${unchanged}</strong> unchanged lines</div>`;
+      status.textContent = additions + removals === 0 ? 'No differences found' : 'Comparison complete';
+      updateCounts();
+    }
+
+    document.getElementById('compareBtn').addEventListener('click', compare);
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      a.value = ''; b.value = '';
+      output.innerHTML = '<div class="empty">Your differences will appear here.<br><br>Green = added or changed in Version B<br>Red = removed from Version A</div>';
+      document.getElementById('diffCount').textContent = 'Awaiting comparison';
+      document.getElementById('summary').innerHTML = '<div class="metric"><strong>0</strong> additions</div><div class="metric"><strong>0</strong> removals</div><div class="metric"><strong>0</strong> unchanged lines</div>';
+      status.textContent = 'Cleared — ready for new code';
+      updateCounts();
+    });
+    document.getElementById('sampleBtn').addEventListener('click', () => {
+      a.value = `function greet(name) {
+  const message = "Hello, " + name;
+  console.log(message);
+  return message;
+}
+
+greet("Esther");`;
+      b.value = `function greet(name) {
+  const message = \`Hello, \${name}!\`;
+  console.log(message);
+  return message.toUpperCase();
+}
+
+greet("Esther");
+greet("World");`;
+      compare();
+    });
+    [a, b].forEach(editor => {
+      editor.addEventListener('input', updateCounts);
+      editor.addEventListener('keydown', event => {
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          const start = editor.selectionStart, end = editor.selectionEnd;
+          editor.setRangeText('  ', start, end, 'end');
+        }
+      });
+    });
+    updateCounts();
+  </script>
+</body>
+</html>
+'''
+
+path = Path("/mnt/data/diff-spotter.html")
+path.write_text(html, encoding="utf-8")
+print(f"Created {path} ({path.stat().st_size:,} bytes)")
