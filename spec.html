@@ -1,6 +1,4 @@
-from pathlib import Path
-
-html = r'''<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -88,8 +86,7 @@ html = r'''<!DOCTYPE html>
   <main class="shell">
     <header>
       <div>
-        <div class="eyebrow">Developer utility / 001</div>
-        <h1>Diff <span style="color:var(--green)">Spotter.</span></h1>
+        <h1>Spot <span style="color:var(--green)">Code</span></h1>
         <p class="subtitle">Paste two versions of your code. The third panel shows exactly what changed.</p>
       </div>
       <div class="header-note">LOCAL ONLY · YOUR CODE STAYS IN THIS BROWSER</div>
@@ -254,8 +251,3 @@ greet("World");`;
   </script>
 </body>
 </html>
-'''
-
-path = Path("/mnt/data/diff-spotter.html")
-path.write_text(html, encoding="utf-8")
-print(f"Created {path} ({path.stat().st_size:,} bytes)")
